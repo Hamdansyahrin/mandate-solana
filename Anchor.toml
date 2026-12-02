@@ -1,0 +1,21 @@
+[features]
+resolution = true
+skip-lint = false
+
+[programs.devnet]
+mandate_program = "4Dm95SEu4mQQEXEY9RE6a3z914gu4FTcYNdxRfpz6cea"
+mock_market = "Ag5J5vzakgK6V35hPZrjf8w586hxQWwUVbciEfbkxYNZ"
+
+[programs.localnet]
+mandate_program = "4Dm95SEu4mQQEXEY9RE6a3z914gu4FTcYNdxRfpz6cea"
+mock_market = "Ag5J5vzakgK6V35hPZrjf8w586hxQWwUVbciEfbkxYNZ"
+
+[registry]
+url = "https://api.apr.dev"
+
+[provider]
+cluster = "devnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "npm run test"
