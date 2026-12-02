@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mandate — Agent Guardrails for Prediction-Market Trading on Solana</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         color: #1a1d21; background: #f7f8fa; line-height: 1.55; }
+  main { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 1.7rem; margin: 8px 0 4px; }
+  h2 { font-size: 1.15rem; margin: 28px 0 8px; border-bottom: 2px solid #e3e6ea; padding-bottom: 4px; }
+  p, li { font-size: 0.98rem; }
+  .tagline { font-size: 1.05rem; color: #444; margin: 0 0 6px; }
+  .badge { display: inline-block; background: #eef2ff; color: #2b3a8f; border: 1px solid #c7d0f5;
+           border-radius: 999px; padding: 2px 10px; font-size: 0.8rem; margin: 2px 4px 2px 0; }
+  .card { background: #fff; border: 1px solid #e3e6ea; border-radius: 10px; padding: 14px 16px; margin: 12px 0; }
+  .addr { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.82rem;
+          word-break: break-all; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eceef1; vertical-align: top; }
+  th { color: #555; font-weight: 600; }
+  .status-wait { background: #fff8e1; border: 1px solid #f0dfa0; border-radius: 10px; padding: 14px 16px; }
+  .status-live { background: #e9f9ee; border: 1px solid #a9dfba; border-radius: 10px; padding: 14px 16px; }
+  .status-err  { background: #fdecec; border: 1px solid #f2b8b8; border-radius: 10px; padding: 14px 16px; }
+  .bar { height: 12px; background: #eceef1; border-radius: 6px; overflow: hidden; margin: 6px 0; }
+  .bar > div { height: 100%; background: #4f7cff; }
+  .revoked { color: #b00020; font-weight: 700; }
+  .ok { color: #137333; font-weight: 600; }
+  button { font-size: 0.95rem; padding: 8px 14px; border-radius: 8px; border: 1px solid #c9ced6;
+           background: #fff; cursor: pointer; }
+  .beat { margin: 10px 0; }
+  .beat b { display: block; }
+  .muted { color: #666; font-size: 0.88rem; }
+  a { color: #2b50c8; }
+  footer { margin-top: 36px; color: #666; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Mandate</h1>
+  <p class="tagline">A leash for AI trading agents: revocable on-chain spending mandates for
+     prediction-market trading on Solana — with a public, on-chain <b>refusal log</b>.</p>
+  <span class="badge">Solana “Perps and Prediction Markets” Hackathon</span>
+  <span class="badge">Devnet</span>
+  <span class="badge">Built Dec 2026 by @izumaa</span>
+
+  <h2>The problem</h2>
+  <p>AI agents are starting to trade prediction markets with real wallets. Today, an agent that
+     holds a signing key has <i>unbounded</i> authority: one prompt bug, one bad price read, or one
+     compromised agent can drain its owner in a single transaction. The usual answer is “trust the
+     agent’s code” — which is no answer at all once the agent is autonomous.</p>
+
+  <h2>The mandate primitive</h2>
+  <p><b>Mandate</b> is a Solana program that sits between the agent and the market. The owner issues
+     the agent a mandate — an on-chain permission slip with hard limits, enforced by the program
+     itself, not by the agent:</p>
+  <ul>
+    <li><b>Per-trade cap</b> — the most the agent may stake on a single trade.</li>
+    <li><b>Total budget</b> — the most the agent may spend over the mandate’s whole life.</li>
+    <li><b>One allowed market</b> — the agent can trade only the market named in the mandate.</li>
+    <li><b>Expiry</b> — after this time, every trade is refused.</li>
+    <li><b>Revocable at any time</b> — the owner can cut the agent off instantly, forever.</li>
+  </ul>
+  <p>The agent never holds the owner’s funds. Stake sits in a vault account controlled by the
+     program and can move only through the guarded trade path. The agent’s key can only <i>ask</i>;
+     the program decides.</p>
+
+  <h2>Refusal proofs</h2>
+  <p>When a trade breaks the mandate’s rules, the trade does not happen — no tokens move — but the
+     <i>attempt</i> is written to a public refusal log on-chain: when it happened, how much the agent
+     tried to stake, which side, and why it was refused (over the per-trade cap, over budget,
+     expired, revoked, or wrong market). A refusal deliberately returns success instead of an error:
+     an errored transaction would roll back its own state writes, and the log entry must survive.
+     The result is a permanent, auditable record of an agent trying to break its rules — useful to
+     owners, agent developers, and anyone underwriting agent risk.</p>
+
+  <h2>Programs &amp; deployer (devnet)</h2>
+  <div class="card">
+    <table>
+      <tr><th style="width:32%">Mandate program (the guardrail)</th>
+          <td><span class="addr">4Dm95SEu4mQQEXEY9RE6a3z914gu4FTcYNdxRfpz6cea</span><br>
+          <a href="https://explorer.solana.com/address/4Dm95SEu4mQQEXEY9RE6a3z914gu4FTcYNdxRfpz6cea?cluster=devnet" target="_blank" rel="noopener">View on Solana Explorer (devnet)</a></td></tr>
+      <tr><th>Mock market program (demo venue)</th>
+          <td><span class="addr">Ag5J5vzakgK6V35hPZrjf8w586hxQWwUVbciEfbkxYNZ</span><br>
+          <a href="https://explorer.solana.com/address/Ag5J5vzakgK6V35hPZrjf8w586hxQWwUVbciEfbkxYNZ?cluster=devnet" target="_blank" rel="noopener">View on Solana Explorer (devnet)</a></td></tr>
+      <tr><th>Deployer wallet</th>
+          <td><span class="addr">5wjViPQhQAqzMGjnCSgfwLjD9Jxfqp7zjsmMtwtygqKG</span><br>
+          <a href="https://explorer.solana.com/address/5wjViPQhQAqzMGjnCSgfwLjD9Jxfqp7zjsmMtwtygqKG?cluster=devnet" target="_blank" rel="noopener">View on Solana Explorer (devnet)</a></td></tr>
+    </table>
+  </div>
+
+  <h2>Live on devnet</h2>
+  <div id="live" class="status-wait">
+    <p style="margin:0"><b>Checking devnet…</b> This section reads the program accounts directly
+       from a public devnet RPC. If the programs are not deployed yet, it will say so — this page
+       never invents chain data.</p>
+  </div>
+  <p><button id="refresh" type="button">Refresh now</button>
+     <span class="muted">Auto-refreshes every 15 seconds. After the demo setup runs, open this page
+     with <span class="addr">?mandate=&lt;mandate-address&gt;</span> (or
+     <span class="addr">?owner=&lt;owner&gt;&amp;agent=&lt;agent&gt;</span>) to render a specific
+     mandate and its refusal log.</span></p>
+
+  <h2>Local test evidence</h2>
+  <p>The two programs below are the exact compiled SBF builds from this repository
+     (<span class="addr">target/deploy/</span>), executed in-process with
+     <b>LiteSVM 1.6.3</b> on 2 Dec 2026: <b>9/9 checks passing</b>. (The local
+     <span class="addr">solana-test-validator</span> cannot start in our build environment — its
+     storage layer requires io_uring, which the sandbox blocks — so the identical assertions run
+     against the identical program binaries in LiteSVM; the same suite also exists in a validator
+     variant, <span class="addr">tests/mandate.ts</span>.) Demo terms: per-trade cap
+     <b>100</b> mock USDC, total budget <b>250</b>, vault funded with <b>250</b>.</p>
+
+  <div class="card">
+    <div class="beat"><b>Setup — mandate terms and vault funding are exactly as issued ✔</b>
+      The mandate account stores cap 100 / budget 250 / the named market / expiry, and the vault
+      PDA holds exactly the 250 mock USDC the owner funded.</div>
+    <div class="beat"><b>Beat 1 — a compliant trade settles through the guarded path ✔</b>
+      Agent stakes 60 on YES: the stake moves vault → market escrow, the position is recorded,
+      the market’s YES total is 60, and <i>total_spent</i> reads exactly 60 of 250.</div>
+    <div class="beat"><b>Beat 2 — a trade above the per-trade cap is refused and logged; nothing moves ✔</b>
+      Agent tries 150 on YES (cap is 100): no tokens move, balances are unchanged, and the refusal
+      log gains an entry — amount 150, side YES, reason <i>OverPerTradeCap</i>.</div>
+    <div class="beat"><b>Beat 3 — budget is enforced cumulatively ✔</b>
+      Agent stakes 100 on NO (settles; spent is now 160 of 250), then tries 100 more: 260 would
+      exceed the 250 budget, so it is refused with reason <i>OverBudget</i> and logged.</div>
+    <div class="beat"><b>Extra — a trade to a non-allowed market is refused ✔</b>
+      A trade aimed at a different market account is refused with reason <i>WrongMarket</i>.</div>
+    <div class="beat"><b>Extra — a trade under an expired mandate is refused ✔</b>
+      After the mandate’s expiry, a trade is refused with reason <i>Expired</i>.</div>
+    <div class="beat"><b>Extra — a non-agent signer cannot use the guarded path at all ✔</b>
+      A trade signed by a stranger key is rejected at the account-constraint level — the guarded
+      path answers only to the agent named in the mandate.</div>
+    <div class="beat"><b>Beat 4 — the owner revokes the mandate ✔</b>
+      The owner’s revoke sets the mandate’s revoked flag; the state is readable on the account.</div>
+    <div class="beat"><b>Beat 5 — after revocation even a tiny compliant trade is refused ✔</b>
+      Agent tries 10 on YES — inside every limit — and is refused with reason <i>Revoked</i>.
+      Revocation is instant and total.</div>
+  </div>
+
+  <footer>
+    <p>Mandate is a fresh Solana/Anchor implementation written during this hackathon
+       (December 2026). The concept — revocable agent spending mandates with on-chain
+       enforcement — is adapted from the builder’s own earlier EVM prototype, AgentPay Guard
+       (QIE Hackathon 3.0, November 2026). No EVM code is reused; the refusal-log primitive and
+       all Solana code are new. The demo uses a mock USDC mint and a minimal mock market on
+       devnet — no real funds are involved anywhere.</p>
+    <p>Source: <a href="https://github.com/Hamdansyahrin/mandate-solana" target="_blank" rel="noopener">github.com/Hamdansyahrin/mandate-solana</a></p>
+  </footer>
+</main>
+
+<script src="https://unpkg.com/@solana/web3.js@1.98.4/lib/index.iife.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  var RPC = "https://api.devnet.solana.com";
+  var MANDATE_PROGRAM = "4Dm95SEu4mQQEXEY9RE6a3z914gu4FTcYNdxRfpz6cea";
+  var MARKET_PROGRAM  = "Ag5J5vzakgK6V35hPZrjf8w586hxQWwUVbciEfbkxYNZ";
+  var REASONS = { 1: "OverPerTradeCap", 2: "OverBudget", 3: "Expired", 4: "Revoked", 5: "WrongMarket" };
+  var SIDES = { 1: "YES", 2: "NO" };
+  var live = document.getElementById("live");
+
+  function explorer(addr) {
+    return "https://explorer.solana.com/address/" + addr + "?cluster=devnet";
+  }
+  function fmtUsdc(raw) { // mock USDC has 6 decimals; raw is a BigInt
+    var whole = raw / 1000000n, frac = (raw % 1000000n).toString().padStart(6, "0").replace(/0+$/, "");
+    return whole.toString() + (frac ? "." + frac : "");
+  }
+  function el(tag, text) {
+    var n = document.createElement(tag);
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function addrLine(label, addr) {
+    var p = el("p");
+    p.appendChild(el("b", label + " "));
+    var s = el("span", addr); s.className = "addr"; p.appendChild(s);
+    p.appendChild(document.createTextNode(" — "));
+    var a = el("a", "Explorer"); a.href = explorer(addr); a.target = "_blank"; a.rel = "noopener";
+    p.appendChild(a);
+    return p;
+  }
+
+  // Account layouts follow the programs' Anchor IDLs in this repo (8-byte discriminator first).
+  function decodeMandate(data) {
+    var v = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    var pk = function (off) { return new solanaWeb3.PublicKey(data.slice(off, off + 32)).toBase58(); };
+    return {
+      owner: pk(8), agent: pk(40), market: pk(72),
+      perTradeCap: v.getBigUint64(104, true),
+      totalBudget: v.getBigUint64(112, true),
+      totalSpent:  v.getBigUint64(120, true),
+      expiresAt:   Number(v.getBigInt64(128, true)),
+      tradesSettled: v.getUint32(136, true),
+      tradesRefused: v.getUint32(140, true),
+      revoked: v.getUint8(144) !== 0
+    };
+  }
+  function decodeRefusals(data) {
+    var v = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    var out = { total: v.getUint32(40, true), entries: [] };
+    var count = v.getUint32(44, true); // Borsh vec length
+    var off = 48;
+    for (var i = 0; i < count && off + 18 <= data.byteLength; i++, off += 18) {
+      out.entries.push({
+        timestamp: Number(v.getBigInt64(off, true)),
+        amount: v.getBigUint64(off + 8, true),
+        side: v.getUint8(off + 16),
+        reason: v.getUint8(off + 17)
+      });
+    }
+    return out;
+  }
+
+  function renderNotDeployed(mandateFound, marketFound) {
+    live.className = "status-wait";
+    live.innerHTML = "";
+    var h = el("p"); h.appendChild(el("b", "Programs not yet deployed — local test evidence below."));
+    live.appendChild(h);
+    live.appendChild(el("p",
+      "The mandate program account " + (mandateFound ? "exists" : "was not found") +
+      " and the mock-market program account " + (marketFound ? "exists" : "was not found") +
+      " on devnet. Deployment happens once the deployer wallet is funded with devnet SOL. " +
+      "Until then, the honest state of this project is the local test evidence further down this " +
+      "page: the exact compiled programs, run in LiteSVM, passing all 9 checks."));
+  }
+
+  function renderMandate(mandateAddr, m, logAddr, log) {
+    live.className = "status-live";
+    live.innerHTML = "";
+    var h = el("p"); h.appendChild(el("b", "Live on devnet — mandate state read from the chain."));
+    live.appendChild(h);
+    live.appendChild(addrLine("Mandate:", mandateAddr));
+    var t = el("table");
+    function row(k, val) {
+      var tr = el("tr");
+      var th = el("th", k); var td = el("td", val);
+      tr.appendChild(th); tr.appendChild(td); t.appendChild(tr);
+    }
+    row("Owner", m.owner);
+    row("Agent", m.agent);
+    row("Allowed market", m.market);
+    row("Per-trade cap", fmtUsdc(m.perTradeCap) + " mock USDC");
+    row("Total budget", fmtUsdc(m.totalBudget) + " mock USDC");
+    row("Total spent", fmtUsdc(m.totalSpent) + " mock USDC");
+    row("Expires", new Date(m.expiresAt * 1000).toUTCString());
+    row("Trades settled", String(m.tradesSettled));
+    row("Trades refused", String(m.tradesRefused));
+    row("Status", m.revoked ? "REVOKED" : "Active");
+    live.appendChild(t);
+    var pct = m.totalBudget > 0n ? Number((m.totalSpent * 100n) / m.totalBudget) : 0;
+    var barWrap = el("div"); barWrap.className = "bar";
+    var bar = el("div"); bar.style.width = Math.min(100, pct) + "%";
+    barWrap.appendChild(bar); live.appendChild(barWrap);
+    live.appendChild(el("p", "Budget used: " + pct + "%"));
+    if (log) {
+      live.appendChild(addrLine("Refusal log:", logAddr));
+      if (!log.entries.length) {
+        live.appendChild(el("p", "No refusals recorded yet."));
+      } else {
+        var lt = el("table");
+        var head = el("tr");
+        ["Time (UTC)", "Attempted stake", "Side", "Reason"].forEach(function (x) {
+          head.appendChild(el("th", x));
+        });
+        lt.appendChild(head);
+        log.entries.slice().reverse().forEach(function (e) {
+          var tr = el("tr");
+          tr.appendChild(el("td", new Date(e.timestamp * 1000).toUTCString()));
+          tr.appendChild(el("td", fmtUsdc(e.amount) + " mock USDC"));
+          tr.appendChild(el("td", SIDES[e.side] || ("side " + e.side)));
+          tr.appendChild(el("td", REASONS[e.reason] || ("reason " + e.reason)));
+          lt.appendChild(tr);
+        });
+        live.appendChild(lt);
+      }
+    }
+  }
+
+  async function refresh() {
+    if (!window.solanaWeb3) {
+      live.className = "status-err";
+      live.textContent = "The web3.js library failed to load, so devnet state cannot be checked right now.";
+      return;
+    }
+    var conn = new solanaWeb3.Connection(RPC, "confirmed");
+    var mp = new solanaWeb3.PublicKey(MANDATE_PROGRAM);
+    var kp = new solanaWeb3.PublicKey(MARKET_PROGRAM);
+    var infos;
+    try {
+      infos = await conn.getMultipleAccountsInfo([mp, kp]);
+    } catch (e) {
+      live.className = "status-err";
+      live.textContent = "Could not reach the public devnet RPC (" + RPC + "). Chain state is unknown — not assumed. Try Refresh.";
+      return;
+    }
+    if (!infos[0] || !infos[1]) { renderNotDeployed(!!infos[0], !!infos[1]); return; }
+
+    // Programs exist. Resolve the mandate to render, if the page was given one.
+    var q = new URLSearchParams(location.search);
+    var mandateAddr = q.get("mandate");
+    if (!mandateAddr && q.get("owner") && q.get("agent")) {
+      try {
+        var derived = solanaWeb3.PublicKey.findProgramAddressSync(
+          [new TextEncoder().encode("mandate"),
+           new solanaWeb3.PublicKey(q.get("owner")).toBytes(),
+           new solanaWeb3.PublicKey(q.get("agent")).toBytes()], mp)[0];
+        mandateAddr = derived.toBase58();
+      } catch (e) { /* fall through to the hint below */ }
+    }
+    if (!mandateAddr) {
+      live.className = "status-live";
+      live.innerHTML = "";
+      live.appendChild(el("p", "Programs are live on devnet. Open this page with " +
+        "?mandate=<mandate-address> (or ?owner=<owner>&agent=<agent>) to render a mandate and its refusal log."));
+      return;
+    }
+    try {
+      var mPk = new solanaWeb3.PublicKey(mandateAddr);
+      var logPk = solanaWeb3.PublicKey.findProgramAddressSync(
+        [new TextEncoder().encode("refusals"), mPk.toBytes()], mp)[0];
+      var accts = await conn.getMultipleAccountsInfo([mPk, logPk]);
+      if (!accts[0]) {
+        live.className = "status-wait";
+        live.textContent = "Programs are live on devnet, but mandate account " + mandateAddr +
+          " was not found. It is created by the demo setup step.";
+        return;
+      }
+      var m = decodeMandate(accts[0].data);
+      var log = accts[1] ? decodeRefusals(accts[1].data) : null;
+      renderMandate(mandateAddr, m, logPk.toBase58(), log);
+    } catch (e) {
+      live.className = "status-err";
+      live.textContent = "Programs are live on devnet, but reading the mandate account failed: " + e.message;
+    }
+  }
+
+  document.getElementById("refresh").addEventListener("click", refresh);
+  refresh();
+  setInterval(refresh, 15000);
+})();
+</script>
+</body>
+</html>
